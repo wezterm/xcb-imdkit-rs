@@ -25,11 +25,11 @@ type LogFn = dyn for<'a> FnMut(&'a str) + Send;
 
 static LOGGER: LazyLock<Mutex<Option<Box<LogFn>>>> = LazyLock::new(|| Mutex::default());
 
-extern "C" {
+unsafe extern "C" {
     fn xcb_log_wrapper(msg: *const c_char, ...);
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 fn rust_log(msg: *const c_char) {
     let msg = unsafe { std::ffi::CStr::from_ptr(msg) }.to_string_lossy();
     let msg = msg.trim();
@@ -87,21 +87,21 @@ unsafe fn xim_encoding_to_utf8(
     length: usize,
 ) -> String {
     let mut buf: Vec<u8> = vec![];
-    if xcb_xim_get_encoding(im) == _xcb_xim_encoding_t_XCB_XIM_UTF8_STRING {
-        buf.extend(from_raw_parts(xim_str as *const u8, length as usize));
-    } else if xcb_xim_get_encoding(im) == _xcb_xim_encoding_t_XCB_XIM_COMPOUND_TEXT {
+    if unsafe { xcb_xim_get_encoding(im) } == _xcb_xim_encoding_t_XCB_XIM_UTF8_STRING {
+        buf.extend(unsafe { from_raw_parts(xim_str as *const u8, length as usize) });
+    } else if unsafe { xcb_xim_get_encoding(im) } == _xcb_xim_encoding_t_XCB_XIM_COMPOUND_TEXT {
         let mut new_length = 0usize;
-        let utf8 = xcb_compound_text_to_utf8(xim_str, length as usize, &mut new_length);
+        let utf8 = unsafe { xcb_compound_text_to_utf8(xim_str, length as usize, &mut new_length) };
         if !utf8.is_null() {
-            buf.extend(from_raw_parts(utf8 as _, new_length));
-            free(utf8 as _);
+            buf.extend(unsafe { from_raw_parts(utf8 as _, new_length) });
+            unsafe { free(utf8 as _) };
         }
     }
-    String::from_utf8_unchecked(buf)
+    unsafe { String::from_utf8_unchecked(buf) }
 }
 
 unsafe fn ime_from_user_data(user_data: *mut c_void) -> &'static mut ImeClient {
-    &mut *(user_data as *mut ImeClient)
+    unsafe { &mut *(user_data as *mut ImeClient) }
 }
 
 extern "C" fn disconnected_callback(_im: *mut xcb_xim_t, user_data: *mut c_void) {
@@ -121,7 +121,7 @@ extern "C" fn commit_string_callback(
 ) {
     let input = unsafe { xim_encoding_to_utf8(im, input, length as usize) };
     let ime = unsafe { ime_from_user_data(user_data) };
-    let win = unsafe { Window::new(ime.pos_req.win) };
+    let win = Window::new(ime.pos_req.win);
     ime.callbacks.commit_string.as_mut().map(|f| f(win, &input));
 }
 
@@ -158,7 +158,7 @@ extern "C" fn forward_event_callback(
         }
     };
     let ime = unsafe { ime_from_user_data(user_data) };
-    let win = unsafe { Window::new(ime.pos_req.win) };
+    let win = Window::new(ime.pos_req.win);
     ime.callbacks.forward_event.as_mut().map(|f| f(win, &event));
 
     // xcb::KeyPressEvent has a Drop impl that will free `event`, but since we don't own it, we
@@ -168,7 +168,7 @@ extern "C" fn forward_event_callback(
 
 extern "C" fn preedit_start_callback(_im: *mut xcb_xim_t, _ic: xcb_xic_t, user_data: *mut c_void) {
     let ime = unsafe { ime_from_user_data(user_data) };
-    let win = unsafe { Window::new(ime.pos_req.win) };
+    let win = Window::new(ime.pos_req.win);
     ime.callbacks.preedit_start.as_mut().map(|f| f(win));
 }
 
@@ -181,7 +181,7 @@ extern "C" fn preedit_draw_callback(
     let frame = unsafe { &*frame };
     let preedit_info = PreeditInfo { inner: frame, im };
     let ime = unsafe { ime_from_user_data(user_data) };
-    let win = unsafe { Window::new(ime.pos_req.win) };
+    let win = Window::new(ime.pos_req.win);
     ime.callbacks
         .preedit_draw
         .as_mut()
@@ -190,7 +190,7 @@ extern "C" fn preedit_draw_callback(
 
 extern "C" fn preedit_done_callback(_im: *mut xcb_xim_t, _ic: xcb_xic_t, user_data: *mut c_void) {
     let ime = unsafe { ime_from_user_data(user_data) };
-    let win = unsafe { Window::new(ime.pos_req.win) };
+    let win = Window::new(ime.pos_req.win);
     ime.callbacks.preedit_done.as_mut().map(|f| f(win));
 }
 
@@ -334,7 +334,7 @@ unsafe fn from_raw_parts<'a, T>(ptr: *const T, size: usize) -> &'a [T] {
     if ptr.is_null() {
         &[]
     } else {
-        std::slice::from_raw_parts(ptr, size)
+        unsafe { std::slice::from_raw_parts(ptr, size) }
     }
 }
 
@@ -419,12 +419,12 @@ impl ImeClient {
         input_style: InputStyle,
         im_name: Option<&str>,
     ) -> Pin<Box<Self>> {
-        xcb_compound_text_init();
-        let im = xcb_xim_create(
+        unsafe { xcb_compound_text_init() };
+        let im = unsafe { xcb_xim_create(
             conn.get_raw_conn() as _,
             screen_id,
             im_name.map_or(std::ptr::null(), |name| name.as_ptr() as _),
-        );
+        ) };
         let mut res = Box::pin(Self {
             conn: None,
             im,
@@ -447,10 +447,10 @@ impl ImeClient {
             ..Default::default()
         };
         let data: *mut Self = res.as_mut().get_mut();
-        xcb_xim_set_im_callback(im, &callbacks, data as _);
-        xcb_xim_set_log_handler(im, Some(xcb_log_wrapper));
-        xcb_xim_set_use_compound_text(im, true);
-        xcb_xim_set_use_utf8_string(im, true);
+        unsafe { xcb_xim_set_im_callback(im, &callbacks, data as _) };
+        unsafe { xcb_xim_set_log_handler(im, Some(xcb_log_wrapper)) };
+        unsafe { xcb_xim_set_use_compound_text(im, true) };
+        unsafe { xcb_xim_set_use_utf8_string(im, true) };
 
         res.try_open_ic();
         res

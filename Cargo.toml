@@ -1,10 +1,10 @@
 [package]
 name = "xcb-imdkit"
 version = "0.3.0"
-edition = "2021"
+edition = "2024"
 license = "LGPL-2.1-only"
 description = "Wrapper around xcb-imdkit, providing an IME client for the XIM protocol using XCB"
-homepage = "https://github.com/wezterm/xcb-imdkit-rs"
+# homepage = "https://github.com/wezterm/xcb-imdkit-rs"
 repository = "https://github.com/wezterm/xcb-imdkit-rs"
 readme = "Readme.md"
 keywords = ["ffi", "xcb", "x11", "ime", "xim"]
@@ -19,7 +19,7 @@ name = "example"
 path = "examples/example.rs"
 
 [dependencies]
-xcb = {version="1.3", features=["xkb"]}
+xcb = { version = "1.3", features = ["xkb"] }
 bitflags = "1.3"
 parking_lot = "0.12.3"
 

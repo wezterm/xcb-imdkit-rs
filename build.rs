@@ -48,7 +48,7 @@ fn main() {
     } else {
         if !std::path::Path::new("deps/xcb-imdkit/src").exists()
             && !std::process::Command::new("git")
-                .args(&["submodule", "update", "--init"])
+                .args(["submodule", "update", "--init"])
                 .status()
                 .expect("Failed to invoke git to init submodule.")
                 .success()
